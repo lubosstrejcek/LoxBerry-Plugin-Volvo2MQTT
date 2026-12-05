@@ -23,6 +23,10 @@ my %T = (
           keep => 'leave empty to keep the stored value', set => 'stored', none => 'not set', vin => 'VIN',
           vin_hint => '17 characters, e.g. from the registration certificate or the Volvo Cars app',
           redirect => 'Redirect URI', redirect_hint => 'must be registered for your app on developer.volvocars.com',
+          useloc => 'Read location', useloc_hint => 'Location API (scope location:read) – for at_home; needs a new sign-in after switching on',
+          home => 'Home position', home_hint => 'latitude, longitude (decimal degrees) and radius in m', sethome => 'Use the car\'s current position as home',
+          homeset => 'Home position set from the car\'s current position.', nopos => 'No car position known yet.',
+          needscope => 'Location is switched on but the sign-in does not allow it yet – sign in again.',
           interval => 'Poll interval (s)', topic => 'MQTT base topic', loglevel => 'Log level', save => 'Save',
           saved => 'Saved. The service picks up the change within a few seconds.',
           signin => 'Volvo ID sign-in', signed => 'Signed in', notsigned => 'Not signed in',
@@ -37,6 +41,10 @@ my %T = (
           keep => 'leer lassen = gespeicherter Wert bleibt', set => 'gespeichert', none => 'nicht gesetzt', vin => 'FIN (VIN)',
           vin_hint => '17 Zeichen, z. B. aus dem Fahrzeugschein oder der Volvo Cars App',
           redirect => 'Redirect-URI', redirect_hint => 'muss für deine App auf developer.volvocars.com eingetragen sein',
+          useloc => 'Standort lesen', useloc_hint => 'Location API (Scope location:read) – für at_home; nach dem Einschalten neu anmelden',
+          home => 'Zuhause-Position', home_hint => 'Breite, Länge (Dezimalgrad) und Radius in m', sethome => 'Aktuelle Position des Autos als Zuhause übernehmen',
+          homeset => 'Zuhause-Position aus der aktuellen Position des Autos übernommen.', nopos => 'Noch keine Position des Autos bekannt.',
+          needscope => 'Standort ist eingeschaltet, die Anmeldung erlaubt ihn aber noch nicht – neu anmelden.',
           interval => 'Abfrageintervall (s)', topic => 'MQTT Basis-Topic', loglevel => 'Loglevel', save => 'Speichern',
           saved => 'Gespeichert. Der Dienst übernimmt die Änderung in wenigen Sekunden.',
           signin => 'Anmeldung mit Volvo ID', signed => 'Angemeldet', notsigned => 'Nicht angemeldet',
@@ -51,6 +59,10 @@ my %T = (
           keep => 'prázdné = ponechat uloženou hodnotu', set => 'uloženo', none => 'není nastaveno', vin => 'VIN',
           vin_hint => '17 znaků, např. z technického průkazu nebo z aplikace Volvo Cars',
           redirect => 'Redirect URI', redirect_hint => 'musí být zapsaná u tvé aplikace na developer.volvocars.com',
+          useloc => 'Číst polohu', useloc_hint => 'Location API (scope location:read) – kvůli at_home; po zapnutí se znovu přihlas',
+          home => 'Poloha domova', home_hint => 'zeměpisná šířka, délka (desetinné stupně) a poloměr v m', sethome => 'Použít současnou polohu auta jako domov',
+          homeset => 'Poloha domova převzata ze současné polohy auta.', nopos => 'Poloha auta zatím není známá.',
+          needscope => 'Čtení polohy je zapnuté, ale přihlášení ho zatím nepovoluje – přihlas se znovu.',
           interval => 'Interval dotazů (s)', topic => 'Základní MQTT topic', loglevel => 'Úroveň logu', save => 'Uložit',
           saved => 'Uloženo. Služba změnu převezme během pár sekund.',
           signin => 'Přihlášení Volvo ID', signed => 'Přihlášeno', notsigned => 'Nepřihlášeno',
@@ -104,6 +116,13 @@ if ($action eq 'save') {
   $new{vin} = $vin;
   my $ru = $cgi->param('redirect_uri') // ''; $ru =~ s/^\s+|\s+$//g;
   $new{redirect_uri} = $ru if $ru =~ m{^https?://\S+$};
+  $new{use_location} = $cgi->param('use_location') ? JSON::true : JSON::false;
+  for my $k (qw(home_lat home_lon)) {
+    my $v = $cgi->param($k) // ''; $v =~ s/,/./; $v =~ s/[^0-9.\-]//g;
+    $new{$k} = ($v =~ /^-?\d+(\.\d+)?$/) ? $v + 0 : '';
+  }
+  my $hr = int($cgi->param('home_radius_m') // 200); $hr = 20 if $hr < 20; $hr = 5000 if $hr > 5000;
+  $new{home_radius_m} = $hr;
   my $iv = int($cgi->param('interval') // 120); $iv = 60 if $iv < 60; $iv = 3600 if $iv > 3600;
   $new{interval} = $iv;
   my $tp = $cgi->param('topic') // 'volvo'; $tp =~ s/[^A-Za-z0-9_\/-]//g; $tp = 'volvo' if $tp eq '';
@@ -122,6 +141,17 @@ if ($action eq 'save') {
     $msg = $t->{saved};
   } else {
     ($msg, $msgcls) = ("ERROR: cannot write $cfgfile", 'bad');
+  }
+} elsif ($action eq 'sethome') {
+  my $v = (read_json($state)->{values}) || {};
+  if (($v->{latitude} // '') ne '' && ($v->{longitude} // '') ne '') {
+    my %new = %$cfg; $new{home_lat} = $v->{latitude} + 0; $new{home_lon} = $v->{longitude} + 0;
+    if (open(my $fh, '>:raw', "$cfgfile.tmp")) {
+      print $fh JSON->new->pretty->canonical->encode(\%new); close $fh;
+      chmod 0600, "$cfgfile.tmp"; rename "$cfgfile.tmp", $cfgfile; $cfg = \%new; $msg = $t->{homeset};
+    }
+  } else {
+    ($msg, $msgcls) = ($t->{nopos}, 'bad');
   }
 } elsif ($action eq 'auth') {
   my $r = run_daemon('--auth-url');
@@ -156,6 +186,9 @@ if (($tok->{refresh_token} // '') ne '') {
 } else {
   print qq{<p class="bad">} . esc($t->{notsigned}) . "</p>\n";
 }
+if (($cfg->{use_location} // 1) && ($tok->{refresh_token} // '') ne '' && ($tok->{scope} // '') !~ /location:read/) {
+  print '<p class="bad">' . esc($t->{needscope}) . "</p>\n";
+}
 if (!$creds) {
   print '<p class="hint">' . esc($t->{needcreds}) . "</p>\n";
 } elsif ($authurl) {
@@ -177,6 +210,8 @@ print '<h2>' . esc($t->{settings}) . qq{</h2>
 } . $secret->('vcc_api_key', $t->{apikey}) . $secret->('client_id', $t->{cid}) . $secret->('client_secret', $t->{csec}) . qq{
 <tr><td>$t->{vin}</td><td><input type="text" name="vin" value="} . esc($cfg->{vin}) . qq{" size="20" maxlength="17" data-role="none"> <span class="hint">} . esc($t->{vin_hint}) . qq{</span></td></tr>
 <tr><td>$t->{redirect}</td><td><input type="text" name="redirect_uri" value="} . esc($cfg->{redirect_uri}) . qq{" size="70" data-role="none"><br><span class="hint">} . esc($t->{redirect_hint}) . qq{</span></td></tr>
+<tr><td>$t->{useloc}</td><td><input type="checkbox" name="use_location" value="1"} . (($cfg->{use_location} // 1) ? ' checked' : '') . qq{ data-role="none"> <span class="hint">} . esc($t->{useloc_hint}) . qq{</span></td></tr>
+<tr><td>$t->{home}</td><td><input type="text" name="home_lat" value="} . esc($cfg->{home_lat}) . qq{" size="11" data-role="none"> <input type="text" name="home_lon" value="} . esc($cfg->{home_lon}) . qq{" size="11" data-role="none"> <input type="number" name="home_radius_m" min="20" max="5000" value="} . esc($cfg->{home_radius_m} // 200) . qq{" style="width:6em" data-role="none"> m<br><span class="hint">} . esc($t->{home_hint}) . qq{</span></td></tr>
 <tr><td>$t->{interval}</td><td><input type="number" name="interval" min="60" max="3600" value="} . esc($cfg->{interval} // 120) . qq{" data-role="none"></td></tr>
 <tr><td>$t->{topic}</td><td><input type="text" name="topic" value="} . esc($cfg->{topic} // 'volvo') . qq{" data-role="none"></td></tr>
 <tr><td>$t->{loglevel}</td><td><select name="loglevel" data-role="none">
@@ -185,6 +220,7 @@ print '<h2>' . esc($t->{settings}) . qq{</h2>
 </table>
 <p><button type="submit" data-role="none">} . esc($t->{save}) . qq{</button></p>
 </form>
+<form method="post" data-ajax="false"><input type="hidden" name="action" value="sethome"><button type="submit" data-role="none">} . esc($t->{sethome}) . qq{</button></form>
 <h2>} . esc($t->{status}) . qq{</h2>
 <p class="hint">} . esc($t->{help}) . qq{</p>
 };

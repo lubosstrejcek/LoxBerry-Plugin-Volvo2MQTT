@@ -33,7 +33,7 @@ import urllib.parse
 import urllib.request
 
 PLUGIN = 'volvo2mqtt'
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 LBHOME = os.environ.get('LBHOMEDIR', '/opt/loxberry')
 CFGDIR = os.environ.get('VOLVO2MQTT_CFGDIR', f'{LBHOME}/config/plugins/{PLUGIN}')
 DATADIR = os.environ.get('VOLVO2MQTT_DATADIR', f'{LBHOME}/data/plugins/{PLUGIN}')
@@ -46,6 +46,7 @@ UA = f'volvo2mqtt/{VERSION} (LoxBerry plugin)'
 ISS = 'https://auth.volvocars.com/realms/volvocars/protocol/openid-connect'
 API = 'https://api.volvocars.com'
 SCOPE = 'openid energy:state:read energy:capability:read'
+LOCATION_SCOPE = 'location:read'
 DEFAULT_REDIRECT = 'https://lubosstrejcek.github.io/LoxBerry-Plugin-Volvo2MQTT/callback.html'
 DEFAULTS = {
     'enabled': True,
@@ -54,6 +55,10 @@ DEFAULTS = {
     'client_secret': '',
     'redirect_uri': DEFAULT_REDIRECT,
     'vin': '',               # VIN of the car (17 characters)
+    'use_location': True,    # also read the Location API (scope location:read) -> at_home
+    'home_lat': '',          # home position (decimal degrees); empty = not set
+    'home_lon': '',
+    'home_radius_m': 200,    # distance from home that still counts as "at home"
     'interval': 120,         # seconds between polls (min 60)
     'topic': 'volvo',        # MQTT base topic
     'mqtt_host': '',         # empty = LoxBerry MQTT settings
@@ -82,7 +87,21 @@ def load_conf():
     c['topic'] = (c.get('topic') or 'volvo').strip('/ ')
     c['vin'] = ''.join(ch for ch in str(c.get('vin') or '').upper() if ch.isalnum())
     c['redirect_uri'] = (c.get('redirect_uri') or DEFAULT_REDIRECT).strip()
+    for k in ('home_lat', 'home_lon'):
+        try:
+            c[k] = float(c[k]) if str(c.get(k, '')).strip() != '' else None
+        except (TypeError, ValueError):
+            c[k] = None
+    try:
+        c['home_radius_m'] = max(20, int(c.get('home_radius_m') or 200))
+    except (TypeError, ValueError):
+        c['home_radius_m'] = 200
+    c['use_location'] = bool(c.get('use_location'))
     return c
+
+
+def wanted_scope():
+    return SCOPE + (' ' + LOCATION_SCOPE if CONF.get('use_location') else '')
 
 
 CONF = load_conf()
@@ -248,7 +267,7 @@ def cmd_auth_url():
     st = secrets.token_urlsafe(16)
     write_json(PKCE, {'verifier': ver, 'state': st, 'time': int(time.time()), 'redirect_uri': CONF['redirect_uri']})
     print(ISS + '/auth?' + urllib.parse.urlencode({
-        'response_type': 'code', 'client_id': cid, 'redirect_uri': CONF['redirect_uri'], 'scope': SCOPE,
+        'response_type': 'code', 'client_id': cid, 'redirect_uri': CONF['redirect_uri'], 'scope': wanted_scope(),
         'state': st, 'code_challenge': chal, 'code_challenge_method': 'S256'}))
 
 
@@ -332,13 +351,42 @@ def to_epoch(s):
         return None
 
 
-def build_messages(d, ok, err):
+def distance_m(lat1, lon1, lat2, lon2):
+    import math
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def read_location():
+    """Returns (dict or None, error text). Never raises - location is optional."""
+    if not CONF.get('use_location'):
+        return None, ''
+    if LOCATION_SCOPE not in (read_json(TOKENS).get('scope') or ''):
+        return None, 'sign in again to allow location (scope location:read missing)'
+    try:
+        d = api_get(f'/location/v1/vehicles/{CONF["vin"]}/location')
+    except Exception as e:
+        return None, f'{type(e).__name__}: {e}'[:200]
+    f = d.get('data') or {}
+    c = (f.get('geometry') or {}).get('coordinates') or []
+    if len(c) < 2:
+        return None, 'no position in answer'
+    pr = f.get('properties') or {}
+    return {'lon': float(c[0]), 'lat': float(c[1]), 'heading': pr.get('heading'),
+            'updated': pr.get('timestamp') or ''}, ''
+
+
+def build_messages(d, ok, err, loc=None, loc_err=''):
     t = CONF['topic']
     tok = read_json(TOKENS)
     exp = tok.get('refresh_expires_at') or 0
     days = max(0, (exp - int(time.time())) // 86400) if exp else ''
     msgs = [(f'{t}/status/ok', 1 if ok else 0), (f'{t}/status/error', err or ''),
-            (f'{t}/status/lastpoll', int(time.time())), (f'{t}/status/signin_days_left', days)]
+            (f'{t}/status/lastpoll', int(time.time())), (f'{t}/status/signin_days_left', days),
+            (f'{t}/status/location_error', loc_err or '')]
     if not ok:
         return msgs
     conn = _val(d, 'chargerConnectionStatus') or ''
@@ -361,6 +409,13 @@ def build_messages(d, ok, err):
         'last_updated': upd or '',
         'last_updated_epoch': to_epoch(upd),
     }
+    if loc:
+        hl, ho = CONF.get('home_lat'), CONF.get('home_lon')
+        dist = round(distance_m(loc['lat'], loc['lon'], hl, ho)) if hl is not None and ho is not None else None
+        home = '' if dist is None else (1 if dist <= CONF['home_radius_m'] else 0)
+        vals.update({'latitude': round(loc['lat'], 6), 'longitude': round(loc['lon'], 6),
+                     'location_updated': loc['updated'], 'distance_home_m': dist, 'at_home': home,
+                     'charging_at_home': 1 if vals['charging'] and home == 1 else 0})
     for k, v in vals.items():
         msgs.append((f'{t}/{k}', '' if v is None else v))
     return msgs
@@ -399,7 +454,7 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     once = '--once' in sys.argv
-    cfg_mtime, tok_mtime, last_err = 'init', 'init', 'init'
+    cfg_mtime, tok_mtime, last_err, last_loc_err = 'init', 'init', 'init', ''
     log(6, f'{PLUGIN} {VERSION} started, config {CFG}')
     while RUN:
         m = mtime(CFG)
@@ -411,7 +466,11 @@ def main():
         if CONF.get('enabled'):
             try:
                 d = poll()
-                msgs, err = build_messages(d, True, ''), None
+                loc, loc_err = read_location()
+                if loc_err and loc_err != last_loc_err:
+                    log(4, f'location: {loc_err}')
+                last_loc_err = loc_err
+                msgs, err = build_messages(d, True, '', loc, loc_err), None
             except Unauthorized as e:
                 err = f'unauthorized - {e}'
                 msgs = build_messages({}, False, err)
