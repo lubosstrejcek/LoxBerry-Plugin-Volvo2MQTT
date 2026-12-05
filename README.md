@@ -41,7 +41,7 @@ If the plugin does not run for 90 days, the sign-in expires (`status/signin_days
 
 ## Support
 
-If the plugin saves you time, you can support its development through [GitHub Sponsors](https://github.com/sponsors/lubosstrejcek).
+If the plugin saves you time, you can support its development with a coffee: [buymeacoffee.com/streyda](https://www.buymeacoffee.com/streyda).
 
 ## License
 
