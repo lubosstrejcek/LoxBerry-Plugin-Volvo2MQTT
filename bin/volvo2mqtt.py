@@ -33,7 +33,7 @@ import urllib.parse
 import urllib.request
 
 PLUGIN = 'volvo2mqtt'
-VERSION = '0.2.0'
+VERSION = '0.2.1'
 LBHOME = os.environ.get('LBHOMEDIR', '/opt/loxberry')
 CFGDIR = os.environ.get('VOLVO2MQTT_CFGDIR', f'{LBHOME}/config/plugins/{PLUGIN}')
 DATADIR = os.environ.get('VOLVO2MQTT_DATADIR', f'{LBHOME}/data/plugins/{PLUGIN}')
