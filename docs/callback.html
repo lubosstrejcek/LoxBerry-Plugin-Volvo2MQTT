@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Volvo2MQTT for LoxBerry – sign-in result</title>
+<style>
+  body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; color: #141414; }
+  code, textarea { font-family: ui-monospace, Menlo, monospace; }
+  textarea { width: 100%; height: 5.5em; font-size: 0.95em; padding: 8px; box-sizing: border-box; }
+  button { margin-top: 8px; padding: 8px 16px; font-size: 1em; cursor: pointer; }
+  .err { color: #b00020; }
+  .hint { color: #555; font-size: 0.9em; }
+</style>
+</head>
+<body>
+<h1>Volvo2MQTT for LoxBerry</h1>
+<div id="ok" hidden>
+  <p>Sign-in with Volvo ID succeeded. Copy this whole address (it contains the one-time authorization code) and paste it into the plugin page on your LoxBerry within 10 minutes:</p>
+  <textarea id="url" readonly></textarea>
+  <button id="copy" type="button">Copy</button> <span id="copied" class="hint"></span>
+  <p class="hint">The code works only once and only together with your own client secret, which stays on your LoxBerry. Nothing is sent anywhere from this page – it is a static page that only shows what Volvo put into the address bar.</p>
+</div>
+<div id="error" hidden>
+  <p class="err">Volvo returned an error: <code id="errtxt"></code></p>
+  <p>Start the sign-in again from the plugin page on your LoxBerry.</p>
+</div>
+<div id="none" hidden>
+  <p>This page receives the result of the Volvo ID sign-in started from the Volvo2MQTT plugin on your LoxBerry. Open it via the plugin, not directly.</p>
+  <p><a href="./">About the plugin</a> · <a href="terms.html">Terms</a></p>
+</div>
+<script>
+  (function () {
+    var q = new URLSearchParams(window.location.search);
+    if (q.get('code')) {
+      document.getElementById('ok').hidden = false;
+      var t = document.getElementById('url');
+      t.value = window.location.href;
+      document.getElementById('copy').onclick = function () {
+        t.select();
+        (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject())
+          .then(function () { document.getElementById('copied').textContent = 'copied'; },
+                function () { document.execCommand('copy'); document.getElementById('copied').textContent = 'copied'; });
+      };
+    } else if (q.get('error')) {
+      document.getElementById('error').hidden = false;
+      document.getElementById('errtxt').textContent = q.get('error') + (q.get('error_description') ? ' – ' + q.get('error_description') : '');
+    } else {
+      document.getElementById('none').hidden = false;
+    }
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volvo2MQTT for LoxBerry – Terms of use and privacy</title>
+<style>body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; color: #141414; line-height: 1.5; }</style>
+</head>
+<body>
+<h1>Volvo2MQTT for LoxBerry – Terms of use and privacy</h1>
+<p><em>Last updated: 5 December 2026</em></p>
+
+<h2>What it is</h2>
+<p>Volvo2MQTT is a free, open-source plugin for <a href="https://wiki.loxberry.de">LoxBerry</a>, a home automation server that the user installs and runs on their own hardware at home. It reads the energy state of the user's own Volvo car (battery level, charging connection and charging status, charging power) through the official Volvo Cars Energy API and publishes it to the user's own local MQTT broker, so that a home automation system (for example a Loxone Miniserver) can tell whether the car is charging at the home wallbox.</p>
+
+<h2>Who is responsible</h2>
+<p>The plugin is published by STREYDA s.r.o., Nerudova 1051, 676 02 Moravské Budějovice, Czech Republic (company ID 09262164), contact: <a href="mailto:strejcek@streyda.eu">strejcek@streyda.eu</a>. It is provided free of charge, as is, without warranty of any kind (MIT License).</p>
+
+<h2>Data</h2>
+<ul>
+  <li>The plugin runs only on the user's own LoxBerry. There is no server, cloud service or account operated by the publisher.</li>
+  <li>Vehicle data is requested only with the consent the car owner gives through Volvo ID, only for the scopes the user approves, and is read only (no commands, no location).</li>
+  <li>Access and refresh tokens and all vehicle data are stored only on the user's LoxBerry and sent only to the user's own MQTT broker. Nothing is sent to the publisher or any third party.</li>
+  <li>The user can revoke access at any time in their Volvo ID account and by uninstalling the plugin, which deletes the stored tokens.</li>
+</ul>
+
+<h2>Use</h2>
+<p>Use the plugin only with vehicles you own or are authorised to access, and in line with the Volvo Cars Developer Portal and API terms. Each user registers their own application on the Volvo Cars Developer Portal; the publisher does not have access to users' credentials or data.</p>
+
+<p><a href="./">About the plugin</a></p>
+</body>
+</html>
