@@ -39,6 +39,10 @@ Tell which car is charging on a Loxone Wallbox: `volvo/charging_ac = 1` while yo
 
 If the plugin does not run for 90 days, the sign-in expires (`status/signin_days_left`) – sign in again.
 
+## Support
+
+If the plugin saves you time, you can support its development through [GitHub Sponsors](https://github.com/sponsors/lubosstrejcek).
+
 ## License
 
 MIT – see [LICENSE](LICENSE). Published by STREYDA s.r.o. – [terms of use and privacy](https://lubosstrejcek.github.io/LoxBerry-Plugin-Volvo2MQTT/terms.html).
