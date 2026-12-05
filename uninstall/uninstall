@@ -1,0 +1,8 @@
+#!/bin/bash
+# Runs as root when the plugin is uninstalled.
+systemctl stop volvo2mqtt.service 2>/dev/null
+systemctl disable volvo2mqtt.service 2>/dev/null
+rm -f /etc/systemd/system/volvo2mqtt.service
+systemctl daemon-reload 2>/dev/null
+echo "<OK> volvo2mqtt service removed"
+exit 0
