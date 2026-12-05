@@ -24,9 +24,10 @@ Tell which car is charging on a Loxone Wallbox: `volvo/charging_ac = 1` while yo
 | `volvo/charger_power_status`, `charging_power_kw` | power state and charging power (if the car reports it) |
 | `volvo/battery_level_pct`, `range_km`, `target_level_pct`, `time_to_target_min` | battery |
 | `volvo/last_updated`, `last_updated_epoch` | newest timestamp reported by the car |
-| `volvo/at_home`, `charging_at_home`, `distance_home_m` | 1 = parked within *home radius*; charging there (Location API, needs home position) |
+| `volvo/at_home`, `charging_at_home`, `plugged_in_at_home`, `distance_home_m` | 1 = parked within *home radius*; charging there (Location API, needs home position) |
 | `volvo/latitude`, `longitude`, `location_updated` | latest known parked position |
 | `volvo/status/ok`, `status/error`, `status/lastpoll`, `status/signin_days_left`, `status/location_error` | plugin health |
+| `volvo/status/alert` | 1 = Volvo could not be read for 30 minutes in a row, 2 = sign-in expires within 14 days (for a notification in Loxone) |
 
 ## Setup
 

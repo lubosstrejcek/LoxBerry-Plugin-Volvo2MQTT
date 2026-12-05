@@ -33,7 +33,7 @@ import urllib.parse
 import urllib.request
 
 PLUGIN = 'volvo2mqtt'
-VERSION = '0.2.1'
+VERSION = '0.3.0'
 LBHOME = os.environ.get('LBHOMEDIR', '/opt/loxberry')
 CFGDIR = os.environ.get('VOLVO2MQTT_CFGDIR', f'{LBHOME}/config/plugins/{PLUGIN}')
 DATADIR = os.environ.get('VOLVO2MQTT_DATADIR', f'{LBHOME}/data/plugins/{PLUGIN}')
@@ -69,6 +69,9 @@ DEFAULTS = {
 }
 
 RUN = True
+ERR_SINCE = None   # time of the first failed poll in a row (for status/alert)
+ALERT_AFTER = 1800  # s of continuous errors before status/alert = 1
+SIGNIN_WARN_DAYS = 14
 
 
 def load_conf():
@@ -386,7 +389,9 @@ def build_messages(d, ok, err, loc=None, loc_err=''):
     days = max(0, (exp - int(time.time())) // 86400) if exp else ''
     msgs = [(f'{t}/status/ok', 1 if ok else 0), (f'{t}/status/error', err or ''),
             (f'{t}/status/lastpoll', int(time.time())), (f'{t}/status/signin_days_left', days),
-            (f'{t}/status/location_error', loc_err or '')]
+            (f'{t}/status/location_error', loc_err or ''),
+            (f'{t}/status/alert', 1 if ERR_SINCE and time.time() - ERR_SINCE >= ALERT_AFTER
+             else (2 if days != '' and days < SIGNIN_WARN_DAYS else 0))]
     if not ok:
         return msgs
     conn = _val(d, 'chargerConnectionStatus') or ''
@@ -415,7 +420,8 @@ def build_messages(d, ok, err, loc=None, loc_err=''):
         home = '' if dist is None else (1 if dist <= CONF['home_radius_m'] else 0)
         vals.update({'latitude': round(loc['lat'], 6), 'longitude': round(loc['lon'], 6),
                      'location_updated': loc['updated'], 'distance_home_m': dist, 'at_home': home,
-                     'charging_at_home': 1 if vals['charging'] and home == 1 else 0})
+                     'charging_at_home': 1 if vals['charging'] and home == 1 else 0,
+                     'plugged_in_at_home': 1 if vals['plugged_in'] and home == 1 else 0})
     for k, v in vals.items():
         msgs.append((f'{t}/{k}', '' if v is None else v))
     return msgs
@@ -450,7 +456,7 @@ def stop(*_):
 
 
 def main():
-    global CONF
+    global CONF, ERR_SINCE
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     once = '--once' in sys.argv
@@ -477,6 +483,13 @@ def main():
             except Exception as e:
                 err = f'{type(e).__name__}: {e}'[:300]
                 msgs = build_messages({}, False, err)
+            if err:
+                if ERR_SINCE is None:
+                    ERR_SINCE = time.time()
+                msgs = build_messages({}, False, err)  # rebuild with current alert state
+            elif ERR_SINCE is not None:
+                ERR_SINCE = None
+                msgs = build_messages(d, True, '', loc, loc_err)  # recovered: rebuild with alert 0
             try:
                 mqtt_publish(msgs)
                 mq = 'ok'
