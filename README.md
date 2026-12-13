@@ -39,6 +39,15 @@ Tell which car is charging on a Loxone Wallbox: `volvo/charging_ac = 1` while yo
 
 If the plugin does not run for 90 days, the sign-in expires (`status/signin_days_left`) – sign in again.
 
+## In Loxone
+
+The plugin registers the subscription `volvo/#` in the LoxBerry MQTT Gateway; the Gateway passes the values to the Miniserver.
+
+- **Input type and name.** Use a *Virtual Input* (not a *Virtual UDP Input*, unless you switched the Gateway to UDP). The name is the topic with underscores instead of slashes, e.g. `volvo/battery_level_pct` → `volvo_battery_level_pct` – exactly as shown in the Gateway's *Incoming overview*.
+- **Text values need a Virtual Text Input**: `charging_status`, `charger_connection`, `charging_type`, `charger_power_status`, `last_updated`, `location_updated`, `status/error`, `status/location_error`. All other topics are numbers; a plain Virtual Input shows 0 for a text value.
+- **The Gateway sends only changed values.** A parked car keeps the same battery level and range for hours, so after you save a new input to the Miniserver (which restarts it) nothing arrives until a value changes. Press *Resend* in the *Incoming overview* (newer LoxBerry versions) or restart the MQTT Gateway. For a value that must always arrive, enable *Noncached* for it – then every poll (default every 2 minutes) is sent.
+- **Quick test of the Loxone side:** open `http(s)://<miniserver>/dev/sps/io/volvo_battery_level_pct/42` in a browser. If the input shows 42, Loxone is set up correctly. If not, check the input's name and type. If the Loxone side works but values still do not arrive, look in the **MQTT Gateway** log (not the plugin log) – e.g. an HTTP error when the Miniserver user configured in LoxBerry lacks rights.
+
 ## Support
 
 If the plugin saves you time, you can support its development with a coffee: [buymeacoffee.com/streyda](https://www.buymeacoffee.com/streyda).
