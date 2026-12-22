@@ -53,7 +53,7 @@ The plugin registers the subscription `volvo/#` in the LoxBerry MQTT Gateway; th
 
 ## Support
 
-If the plugin saves you time, you can support its development with a coffee: [buymeacoffee.com/streyda](https://www.buymeacoffee.com/streyda).
+If the plugin saves you time, you can support its development with a coffee: [buymeacoffee.com/lubosstrejcek](https://buymeacoffee.com/lubosstrejcek).
 
 ## License
 
